@@ -203,47 +203,6 @@ The checked-in 1.26.70 migrations use the upstream 1.26.60-to-1.26.70 schema fil
 
 Both generator inputs are stored locally so regeneration does not depend on a mutable upstream branch. The source commit contains the exact migration file and its schema target; the generators validate each file before updating Java classes and version registrations.
 
-## Publishing
-
-The project uses the Maven coordinates `org.allaymc.stateupdater:<module>:<version>`. The current development
-versions are `1.26.70-R2-SNAPSHOT` for both updater modules and `0.1.1` for the unchanged common module. The intended
-stable version for these 1.26.70 migration classes is `1.26.70-R2`; do not publish the snapshot as a stable release.
-Maven Central publication requires the existing Sonatype credentials, signing configuration, and release approval.
-The current SCM metadata and publication workflow intentionally identify the official `AllayMC/StateUpdater`
-repository; update both to the authorized destination repository before enabling publication from a new fork. The
-`org.allaymc.stateupdater` Maven group also requires authorization from its owner.
-
-Keep `common.version` at its published release version while `common` is unchanged. The CI workflow checks the exact
-version's POM on Maven Central before publishing: an existing version is skipped, and a missing version is automatically
-published and awaited before the block and item updaters are uploaded. Network errors and unexpected HTTP responses fail
-the workflow instead of being treated as a missing version. Publishing runs on the same branch are serialized.
-
-To release a changed `common` module, increment `common.version` to a new release version without `-SNAPSHOT` and push to
-`master`. Keep the block and item updater versions suffixed with `-SNAPSHOT` during development. Their existing publication
-behavior is unchanged; formal updater releases still require confirmation in the Central Portal.
-
-## Preparing a standalone GitHub repository
-
-The source directory may be published as a new repository without creating or publishing it during local development.
-Suggested repository name: `StateUpdater`. Suggested description: “Versioned Minecraft: Bedrock Edition block and item
-NBT state migrations.” Preserve the LGPL-3.0 license, upstream attribution, and schema provenance when creating the
-repository. Because this source directory has no Git metadata, these commands create a new history rather than claiming
-an unverifiable upstream commit ancestry.
-
-After creating an empty repository on GitHub, replace `OWNER` below with its owner and run from this directory:
-
-```shell
-git init -b master
-git add -A
-git commit -m "Prepare standalone StateUpdater 1.26.70 fork"
-git remote add origin "https://github.com/OWNER/StateUpdater.git"
-git remote add upstream https://github.com/AllayMC/StateUpdater.git
-git push -u origin master
-```
-
-Do not run these commands until repository creation and publication are explicitly authorized. Review the staged files
-before the initial commit, especially generated build output and local-only files.
-
 ## Acknowledgements
 
 * [BedrockItemUpgradeSchema](https://github.com/pmmp/BedrockItemUpgradeSchema)
