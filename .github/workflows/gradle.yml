@@ -1,0 +1,116 @@
+name: Allay
+
+on:
+  push:
+    branches: [ "master" ]
+    paths:
+      - .github/workflows/gradle.yml
+      - gradle.properties
+      - build.gradle.kts
+      - settings.gradle.kts
+      - gradle/**
+      - gradlew
+      - gradlew.bat
+      - block-updater/**
+      - item-updater/**
+      - common/**
+      - tools/**
+      - schemas/**
+      - README.md
+      - LICENSE
+  pull_request:
+    paths:
+      - .github/workflows/gradle.yml
+      - gradle.properties
+      - build.gradle.kts
+      - settings.gradle.kts
+      - gradle/**
+      - gradlew
+      - gradlew.bat
+      - block-updater/**
+      - item-updater/**
+      - common/**
+      - tools/**
+      - schemas/**
+      - README.md
+      - LICENSE
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Maven Central can take up to an hour to finish publishing a new common version.
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'zulu'
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Test schema generators
+        run: python -m unittest discover -s tools -v
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          gradle-version: wrapper
+          cache-overwrite-existing: true
+          cache-read-only: false
+          build-scan-publish: true
+          build-scan-terms-of-use-url: "https://gradle.com/terms-of-service"
+          build-scan-terms-of-use-agree: "yes"
+
+      - name: Build
+        timeout-minutes: 10
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+
+      - name: Publish to Maven Central
+        if: success() && github.event_name == 'push' && github.repository == 'AllayMC/StateUpdater' && contains(github.ref_name, 'master')
+        run: |
+          set -euo pipefail
+
+          COMMON_VERSION="$(sed -n 's/^common\.version=//p' gradle.properties | tr -d '\r')"
+          if [[ ! "$COMMON_VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ || "$COMMON_VERSION" == *-SNAPSHOT ]]; then
+            echo "::error::common.version must be a non-empty release version"
+            exit 1
+          fi
+
+          COMMON_POM_URL="https://repo.maven.apache.org/maven2/org/allaymc/stateupdater/common/${COMMON_VERSION}/common-${COMMON_VERSION}.pom"
+          HTTP_STATUS="$(curl --silent --show-error --location \
+            --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 5 \
+            --output /dev/null --write-out '%{http_code}' "$COMMON_POM_URL")"
+
+          case "$HTTP_STATUS" in
+            200)
+              echo "common:${COMMON_VERSION} is already published; skipping common"
+              ;;
+            404)
+              # Wait for common to be published before uploading modules that depend on it.
+              ./gradlew common:publishAndReleaseToMavenCentral -PmavenCentralDeploymentValidation=PUBLISHED
+              ;;
+            *)
+              echo "::error::Cannot check common:${COMMON_VERSION} on Maven Central (HTTP ${HTTP_STATUS})"
+              exit 1
+              ;;
+          esac
+
+          ./gradlew block-updater:publishToMavenCentral
+          ./gradlew item-updater:publishToMavenCentral
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.SONATYPE_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.SONATYPE_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SONATYPE_SECRET_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SONATYPE_SECRET_KEY_PASSWORD }}

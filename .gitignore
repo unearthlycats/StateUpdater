@@ -1,0 +1,7 @@
+.gradle
+.idea
+build
+scheme.json
+__pycache__/
+*.py[cod]
+.venv/
